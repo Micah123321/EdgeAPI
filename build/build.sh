@@ -7,7 +7,7 @@ function build() {
 	OS=${1}
 	ARCH=${2}
 	TAG=${3}
-	NODE_ARCHITECTS=("amd64" "arm64")
+	local -a NODE_ARCHITECTS
 
 	if [ -z "$OS" ]; then
 		echo "usage: build.sh OS ARCH"
@@ -19,6 +19,11 @@ function build() {
 	fi
 	if [ -z "$TAG" ]; then
 		TAG="community"
+	fi
+	if [ -n "${EDGE_NODE_ARCHITECTS}" ]; then
+		read -r -a NODE_ARCHITECTS <<<"${EDGE_NODE_ARCHITECTS}"
+	else
+		NODE_ARCHITECTS=("${ARCH}")
 	fi
 
 	VERSION=$(lookup-version "$ROOT"/../internal/const/const.go)
@@ -36,7 +41,7 @@ function build() {
 	echo "=============================="
 	for arch in "${NODE_ARCHITECTS[@]}"; do
 		if [ ! -f "$ROOT""/../../EdgeNode/dist/edge-node-linux-${arch}-${TAG}-v${NodeVersion}.zip" ]; then
-			./build.sh linux "$arch" $TAG
+			./build.sh linux "$arch" "$TAG"
 		else
 			echo "use built node linux/$arch/v${NodeVersion}"
 		fi
@@ -52,7 +57,7 @@ function build() {
 	# build edge-dns
 	if [ "$TAG" = "plus" ]; then
 		DNS_ROOT=$ROOT"/../../EdgeDNS"
-		if [ -d "$DNS_ROOT"  ]; then
+		if [ -d "$DNS_ROOT" ]; then
 			DNSNodeVersion=$(lookup-version "$ROOT""/../../EdgeDNS/internal/const/const.go")
 			echo "building edge-dns ${DNSNodeVersion} ..."
 			EDGE_DNS_NODE_BUILD_SCRIPT=$ROOT"/../../EdgeDNS/build/build.sh"
@@ -64,7 +69,7 @@ function build() {
 			echo "=============================="
 			architects=("amd64" "arm64")
 			for arch in "${architects[@]}"; do
-				./build.sh linux "$arch" $TAG
+				./build.sh linux "$arch" "$TAG"
 			done
 			echo "=============================="
 			cd - || exit
@@ -76,20 +81,20 @@ function build() {
 	fi
 
 	# build sql
-	if [ $TAG = "plus" ]; then
+	if [ "$TAG" = "plus" ]; then
 		echo "building sql ..."
 		"${ROOT}"/sql.sh
 	fi
 
 	# copy files
 	echo "copying ..."
-	if [ ! -d "$DIST" ]; then
-		mkdir "$DIST"
-		mkdir "$DIST"/bin
-		mkdir "$DIST"/configs
-		mkdir "$DIST"/logs
-		mkdir "$DIST"/data
+	if [ -d "$DIST" ]; then
+		rm -rf "$DIST"
 	fi
+	mkdir -p "$DIST"/bin
+	mkdir -p "$DIST"/configs
+	mkdir -p "$DIST"/logs
+	mkdir -p "$DIST"/data
 	cp "$ROOT"/configs/api.template.yaml "$DIST"/configs/
 	cp "$ROOT"/configs/db.template.yaml "$DIST"/configs/
 	cp -R "$ROOT"/deploy "$DIST/"
@@ -98,24 +103,23 @@ function build() {
 
 	# building edge installer
 	echo "building node installer ..."
-	architects=("amd64" "arm64")
-	for arch in "${architects[@]}"; do
+	for arch in "${NODE_ARCHITECTS[@]}"; do
 		# TODO support arm, mips ...
-		env GOOS=linux GOARCH="${arch}" go build -trimpath -tags $TAG --ldflags="-s -w" -o "$ROOT"/installers/edge-installer-helper-linux-"${arch}" "$ROOT"/../cmd/installer-helper/main.go
+		env GOOS=linux GOARCH="${arch}" go build -trimpath -tags "$TAG" --ldflags="-s -w" -o "$ROOT"/installers/edge-installer-helper-linux-"${arch}" "$ROOT"/../cmd/installer-helper/main.go
 	done
 
 	# building edge dns installer
-	if [ $TAG = "plus" ]; then
+	if [ "$TAG" = "plus" ]; then
 		echo "building dns node installer ..."
 		architects=("amd64" "arm64")
 		for arch in "${architects[@]}"; do
 			# TODO support arm, mips ...
-			env GOOS=linux GOARCH="${arch}" go build -trimpath -tags $TAG --ldflags="-s -w" -o "$ROOT"/installers/edge-installer-dns-helper-linux-"${arch}" "$ROOT"/../cmd/installer-dns-helper/main.go
+			env GOOS=linux GOARCH="${arch}" go build -trimpath -tags "$TAG" --ldflags="-s -w" -o "$ROOT"/installers/edge-installer-dns-helper-linux-"${arch}" "$ROOT"/../cmd/installer-dns-helper/main.go
 		done
 	fi
 
 	# building api node
-	env GOOS="$OS" GOARCH="$ARCH" go build -trimpath -tags $TAG --ldflags="-s -w" -o "$DIST/bin/$NAME" "$ROOT"/../cmd/edge-api/main.go
+	env GOOS="$OS" GOARCH="$ARCH" go build -trimpath -tags "$TAG" --ldflags="-s -w" -o "$DIST/bin/$NAME" "$ROOT"/../cmd/edge-api/main.go
 	if [ ! -f "${DIST}/bin/${NAME}" ]; then
 		echo "build failed!"
 		exit
