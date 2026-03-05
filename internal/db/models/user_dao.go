@@ -308,6 +308,30 @@ func (this *UserDAO) UpdateUserLogin(tx *dbs.Tx, userId int64, username string, 
 	return this.Save(tx, op)
 }
 
+// UpdateUserPriceType 修改用户计费方式
+func (this *UserDAO) UpdateUserPriceType(tx *dbs.Tx, userId int64, priceType string) error {
+	if userId <= 0 {
+		return errors.New("invalid userId")
+	}
+
+	op := NewUserOperator()
+	op.Id = userId
+	op.PriceType = priceType
+	return this.Save(tx, op)
+}
+
+// UpdateUserPricePeriod 修改用户计费周期
+func (this *UserDAO) UpdateUserPricePeriod(tx *dbs.Tx, userId int64, pricePeriod string) error {
+	if userId <= 0 {
+		return errors.New("invalid userId")
+	}
+
+	op := NewUserOperator()
+	op.Id = userId
+	op.PricePeriod = pricePeriod
+	return this.Save(tx, op)
+}
+
 // UpdateUserPassword 修改用户密码
 func (this *UserDAO) UpdateUserPassword(tx *dbs.Tx, userId int64, password string) error {
 	if userId <= 0 {

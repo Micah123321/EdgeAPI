@@ -8,22 +8,69 @@ import (
 	"errors"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
+	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
 	"github.com/iwind/TeaGo/dbs"
 )
 
 // FindUserPriceInfo 读取用户计费信息
 func (this *UserService) FindUserPriceInfo(ctx context.Context, req *pb.FindUserPriceInfoRequest) (*pb.FindUserPriceInfoResponse, error) {
-	return nil, this.NotImplementedYet()
+	_, userId, err := this.ValidateAdminAndUser(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if userId > 0 {
+		req.UserId = userId
+	}
+
+	tx := this.NullTx()
+	user, err := models.SharedUserDAO.FindEnabledUser(tx, req.UserId, nil)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return &pb.FindUserPriceInfoResponse{}, nil
+	}
+
+	return &pb.FindUserPriceInfoResponse{
+		PriceType:   user.PriceType,
+		PricePeriod: user.PricePeriod,
+	}, nil
 }
 
 // UpdateUserPriceType 修改用户计费方式
 func (this *UserService) UpdateUserPriceType(ctx context.Context, req *pb.UpdateUserPriceTypeRequest) (*pb.RPCSuccess, error) {
-	return nil, this.NotImplementedYet()
+	_, userId, err := this.ValidateAdminAndUser(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if userId > 0 {
+		req.UserId = userId
+	}
+
+	tx := this.NullTx()
+	err = models.SharedUserDAO.UpdateUserPriceType(tx, req.UserId, req.PriceType)
+	if err != nil {
+		return nil, err
+	}
+	return this.Success()
 }
 
 // UpdateUserPricePeriod 修改用户计费周期
 func (this *UserService) UpdateUserPricePeriod(ctx context.Context, req *pb.UpdateUserPricePeriodRequest) (*pb.RPCSuccess, error) {
-	return nil, this.NotImplementedYet()
+	_, userId, err := this.ValidateAdminAndUser(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if userId > 0 {
+		req.UserId = userId
+	}
+
+	tx := this.NullTx()
+	err = models.SharedUserDAO.UpdateUserPricePeriod(tx, req.UserId, req.PricePeriod)
+	if err != nil {
+		return nil, err
+	}
+	return this.Success()
 }
 
 // RegisterUser 注册用户
@@ -38,6 +85,16 @@ func (this *UserService) RegisterUser(ctx context.Context, req *pb.RegisterUserR
 	}
 
 	var tx = this.NullTx()
+	commercialConfig, err := models.SharedSysSettingDAO.ReadCommercialConfig(tx)
+	if err != nil {
+		return nil, err
+	}
+	if commercialConfig == nil || !commercialConfig.FeatureEnabled(systemconfigs.CommercialFeatureUserPortal) {
+		return nil, errors.New("the user portal has been disabled")
+	}
+	if !commercialConfig.FeatureEnabled(systemconfigs.CommercialFeatureRegistration) {
+		return nil, errors.New("the registration has been disabled")
+	}
 
 	// 检查邮箱是否已被使用
 	if len(req.Email) > 0 {

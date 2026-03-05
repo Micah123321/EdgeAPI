@@ -188,6 +188,24 @@ func (this *SysSettingDAO) ReadUserUIConfig(tx *dbs.Tx) (*systemconfigs.UserUICo
 	return config, nil
 }
 
+// ReadCommercialConfig 读取商业能力开关配置
+func (this *SysSettingDAO) ReadCommercialConfig(tx *dbs.Tx) (*systemconfigs.CommercialConfig, error) {
+	valueJSON, err := this.ReadSetting(tx, systemconfigs.SettingCodeCommercialConfig)
+	if err != nil {
+		return nil, err
+	}
+	if len(valueJSON) == 0 {
+		return systemconfigs.DefaultCommercialConfig(), nil
+	}
+
+	config := systemconfigs.DefaultCommercialConfig()
+	err = json.Unmarshal(valueJSON, config)
+	if err != nil {
+		return nil, err
+	}
+	return config.Normalize(), nil
+}
+
 // NotifyUpdate 通知更改
 func (this *SysSettingDAO) NotifyUpdate(tx *dbs.Tx, code string) error {
 	switch code {

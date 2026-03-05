@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"encoding/json"
-	teaconst "github.com/TeaOSLab/EdgeAPI/internal/const"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models"
 	"github.com/TeaOSLab/EdgeAPI/internal/errors"
 	"github.com/TeaOSLab/EdgeAPI/internal/rpc/services"
@@ -301,14 +300,6 @@ func (this *UserService) LoginUser(ctx context.Context, req *pb.LoginUserRequest
 		}
 	}
 
-	if !teaconst.IsPlus {
-		return &pb.LoginUserResponse{
-			UserId:  0,
-			IsOk:    false,
-			Message: "你正在使用的系统版本为非商业版本或已过期，请管理员续费后才能登录",
-		}, nil
-	}
-
 	if len(req.Username) == 0 || len(req.Password) == 0 {
 		return &pb.LoginUserResponse{
 			UserId:  0,
@@ -318,6 +309,17 @@ func (this *UserService) LoginUser(ctx context.Context, req *pb.LoginUserRequest
 	}
 
 	var tx = this.NullTx()
+	commercialConfig, err := models.SharedSysSettingDAO.ReadCommercialConfig(tx)
+	if err != nil {
+		return nil, err
+	}
+	if commercialConfig == nil || !commercialConfig.FeatureEnabled(systemconfigs.CommercialFeatureUserPortal) {
+		return &pb.LoginUserResponse{
+			UserId:  0,
+			IsOk:    false,
+			Message: "平台用户入口未开启，请联系管理员检查 commercial.features.user_portal 配置",
+		}, nil
+	}
 
 	// 邮箱登录
 	var registerConfig *userconfigs.UserRegisterConfig

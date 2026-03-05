@@ -9,6 +9,8 @@ import (
 	"github.com/iwind/TeaGo/Tea"
 	"github.com/iwind/TeaGo/dbs"
 	"github.com/iwind/TeaGo/types"
+	timeutil "github.com/iwind/TeaGo/utils/time"
+	"time"
 )
 
 const (
@@ -112,11 +114,28 @@ func (this *UserPlanDAO) FindUserPlanWithoutState(tx *dbs.Tx, userPlanId int64, 
 
 // CountAllEnabledUserPlans 计算套餐数量
 func (this *UserPlanDAO) CountAllEnabledUserPlans(tx *dbs.Tx, userId int64, isAvailable bool, isExpired bool, expiringDays int32) (int64, error) {
-	return 0, nil
+	query := this.Query(tx).State(UserPlanStateEnabled)
+	if userId > 0 {
+		query.Attr("userId", userId)
+	}
+	this.applyPlanFilters(query, isAvailable, isExpired, expiringDays)
+	return query.Count()
 }
 
 // ListEnabledUserPlans 列出单页套餐
 func (this *UserPlanDAO) ListEnabledUserPlans(tx *dbs.Tx, userId int64, isAvailable bool, isExpired bool, expiringDays int32, offset int64, size int64) (result []*UserPlan, err error) {
+	query := this.Query(tx).State(UserPlanStateEnabled)
+	if userId > 0 {
+		query.Attr("userId", userId)
+	}
+	this.applyPlanFilters(query, isAvailable, isExpired, expiringDays)
+	_, err = query.
+		Asc("dayTo").
+		DescPk().
+		Offset(offset).
+		Limit(size).
+		Slice(&result).
+		FindAll()
 	return
 }
 
@@ -167,6 +186,21 @@ func (this *UserPlanDAO) UpdateUserPlanDayTo(tx *dbs.Tx, userPlanId int64, dayTo
 
 // FindAllEnabledPlansForServer 列出服务可用的套餐
 func (this *UserPlanDAO) FindAllEnabledPlansForServer(tx *dbs.Tx, userId int64, serverId int64) (result []*UserPlan, err error) {
+	if userId <= 0 {
+		return []*UserPlan{}, nil
+	}
+
+	today := timeutil.Format("Y-m-d")
+	_, err = this.Query(tx).
+		State(UserPlanStateEnabled).
+		Attr("userId", userId).
+		Attr("isOn", true).
+		Where("(dayTo IS NULL OR dayTo='' OR dayTo>=:today)").
+		Param("today", today).
+		Asc("dayTo").
+		DescPk().
+		Slice(&result).
+		FindAll()
 	return
 }
 
@@ -196,4 +230,25 @@ func (this *UserPlanDAO) NotifyUpdate(tx *dbs.Tx, userPlanId int64) error {
 		return SharedServerDAO.NotifyUpdate(tx, serverId)
 	}
 	return nil
+}
+
+func (this *UserPlanDAO) applyPlanFilters(query *dbs.Query, isAvailable bool, isExpired bool, expiringDays int32) {
+	today := timeutil.Format("Y-m-d")
+
+	if isAvailable {
+		query.Attr("isOn", true)
+		query.Where("(dayTo IS NULL OR dayTo='' OR dayTo>=:today)")
+		query.Param("today", today)
+	}
+
+	if isExpired {
+		query.Where("dayTo<:expiredDay")
+		query.Param("expiredDay", today)
+	}
+
+	if expiringDays > 0 {
+		query.Where("(dayTo IS NOT NULL AND dayTo<>'' AND dayTo>=:today AND dayTo<=:expiringDay)")
+		query.Param("today", today)
+		query.Param("expiringDay", timeutil.Format("Y-m-d", time.Now().AddDate(0, 0, int(expiringDays))))
+	}
 }
